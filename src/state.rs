@@ -1412,16 +1412,21 @@ impl State {
 
     pub fn open(&mut self, index: usize) {
         self.weather.cancel_search();
-        if index == self.page_index() {
-            return;
-        }
-        self.first_home = false;
-        self.page = match index {
+        let target = match index {
             1 => Page::Apps,
             2 if self.show_smart_tab() => Page::SmartHome,
             2 | 3 => Page::Settings,
             _ => Page::Home,
         };
+        // `page_index()` is the navigation tab index (0 = Apps, 1 = Settings),
+        // while `index` here is the internal page index (1 = Apps, 2 = Settings).
+        // Comparing `index` with `page_index()` made `open(1)` a no-op on
+        // Settings, which left the Apps tab dead. Compare the resolved page.
+        if target == self.page {
+            return;
+        }
+        self.first_home = false;
+        self.page = target;
         self.change_focus(Target::Nav(self.page_index()));
         self.page_started = Instant::now();
         self.focus_started = Instant::now();
