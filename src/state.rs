@@ -1,7 +1,6 @@
 use crate::i18n::Language;
 use crate::model::{
-    App, BACKGROUNDS, CATEGORIES, INPUT_NAME_LIMIT, InputMode, Inventory, Preferences,
-    clean_input_name,
+    App, BACKGROUNDS, INPUT_NAME_LIMIT, InputMode, Inventory, Preferences, clean_input_name,
 };
 use crate::motion;
 use crate::renderer::Draw;
@@ -1025,16 +1024,8 @@ impl State {
         if target != Target::SmartSignOut {
             self.ha_signout_armed = false;
         }
-        // Apps category tabs follow the remote like the top navigation: moving
-        // onto a tab selects it, no OK needed. Hover alone does not.
-        if let Target::Filter(index) = target
-            && !self.pointer
-            && self.page == Page::Apps
-            && self.filter != index
-        {
-            self.filter = index;
-            self.scroll = 0.;
-        }
+        // Patched: there are no category tabs; the filter is always All.
+        self.filter = 0;
 
         if self.preferences.reduced_motion {
             self.focus_tweens.clear();
@@ -1471,10 +1462,8 @@ impl State {
             .apps
             .iter()
             .filter(|app| {
-                self.preferences.hidden.contains(&app.id) == (self.filter == 5)
-                    && (self.filter == 0
-                        || self.filter == 5
-                        || app.category == CATEGORIES[self.filter - 1])
+                // Patched: category tabs are gone; always show All (non-hidden) apps.
+                !self.preferences.hidden.contains(&app.id)
                     && app.title.to_lowercase().contains(&query)
             })
             .collect();
@@ -1724,8 +1713,12 @@ impl State {
                         .map(|e| Target::SmartEntity(e.id.clone()))
                 })
                 .unwrap_or(Target::SmartConnect),
-            // Down from the navigation lands on the category tabs first.
-            Page::Apps => Target::Filter(self.filter),
+            // Patched: there is no category bar; Down goes straight to the grid.
+            Page::Apps => self
+                .apps()
+                .first()
+                .map(|app| Target::App(app.id.clone()))
+                .unwrap_or(Target::Search),
             Page::Settings => match self.settings_level {
                 SettingsLevel::Root => Target::Sidebar(0),
                 SettingsLevel::Section => self.section_entry(),
@@ -2976,13 +2969,8 @@ impl State {
             }
             if self.focus == Target::Search {
                 match direction {
-                    Direction::Left => {
-                        self.focus(
-                            Target::Filter(if self.hidden_count() > 0 { 5 } else { 4 }),
-                            controls,
-                        );
-                        return vec![];
-                    }
+                    // Patched: nothing sits to the left of search after removing the tabs.
+                    Direction::Left => return vec![],
                     Direction::Up => {
                         self.focus(Target::Nav(0), controls);
                         return vec![];
@@ -3042,7 +3030,7 @@ impl State {
                     // Its grid index still defines the route; reveal_focus then
                     // scrolls it into view, without letting the fixed nav steal Up.
                     let next = match direction {
-                        Direction::Up if index < APPS_COLUMNS => Some(Target::Filter(self.filter)),
+                        Direction::Up if index < APPS_COLUMNS => Some(Target::Nav(self.page_index())),
                         Direction::Up => Some(Target::App(apps[index - APPS_COLUMNS].id.clone())),
                         Direction::Down
                             if (index / APPS_COLUMNS + 1) * APPS_COLUMNS < apps.len() =>
@@ -4371,9 +4359,9 @@ impl State {
             Target::App(id) | Target::Input(id) if !self.launching => {
                 return vec![Effect::Launch(id)];
             }
-            Target::Filter(index) => {
-                // "All" (0) is a tab like the others: OK selects, never toggles off.
-                self.filter = index;
+            Target::Filter(_) => {
+                // Patched: no category tabs exist; keep the Apps list on All.
+                self.filter = 0;
                 self.scroll = 0.;
             }
             Target::ClearSearch => {

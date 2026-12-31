@@ -221,14 +221,16 @@ fn checked_response(value: Value) -> Result<Value, String> {
 }
 
 fn inventory_read(uri: &str, field: &str) -> Result<Value, String> {
-    // Without root, ask the service as Luma itself; keep the root error when
-    // the TV refuses that too.
-    root_inventory_read(uri, field).or_else(|root_error| {
-        call(uri, json!({}))
-            .ok()
-            .and_then(|reply| reply.get(field).cloned())
-            .ok_or(root_error)
-    })
+    // Ask the service as Luma itself first: the direct native LS2 round trip
+    // takes milliseconds, while spawning luna-send through Homebrew's elevated
+    // exec service for every call delayed the Apps grid by 2-3 seconds.
+    // Fall back to root when the jail refuses the direct call.
+    if let Ok(reply) = call(uri, json!({}))
+        && let Some(value) = reply.get(field).cloned()
+    {
+        return Ok(value);
+    }
+    root_inventory_read(uri, field)
 }
 
 fn root_inventory_read(uri: &str, field: &str) -> Result<Value, String> {
@@ -425,25 +427,32 @@ pub fn parse_root_status(stdout: &str) -> Option<RootStatus> {
 /// asked for. Root first (always allowed), then Luma's own call.
 fn hdmi_signals() -> Result<Vec<(u8, bool)>, String> {
     let uri = "luna://com.webos.service.eim/getHDMISignalInfo";
-    let command = format!(
-        "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 3000 {uri} '{{\"id\":\"HDMI_1\"}}'; fi"
-    );
-    let root = call(
-        "luna://org.webosbrew.hbchannel.service/exec",
-        json!({"command": command}),
-    )
-    .ok()
-    .and_then(|envelope| {
-        let stdout = envelope.get("stdoutString")?.as_str()?.to_owned();
-        let start = stdout.find('{')?;
-        serde_json::Deserializer::from_str(&stdout[start..])
-            .into_iter::<Value>()
-            .next()?
-            .ok()
-    });
-    let reply = match root {
-        Some(reply) => reply,
-        None => call(uri, json!({"id": "HDMI_1"}))?,
+    let payload = json!({"id": "HDMI_1"});
+    // Direct call first for the same reason as inventory_read: avoid the
+    // elevated shell round trip when Luma's own service permission is enough.
+    let reply = match call(uri, payload) {
+        Ok(reply) => reply,
+        Err(_) => {
+            let command = format!(
+                "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 3000 {uri} '{{\"id\":\"HDMI_1\"}}'; fi"
+            );
+            let envelope = call(
+                "luna://org.webosbrew.hbchannel.service/exec",
+                json!({"command": command}),
+            )?;
+            let stdout = envelope
+                .get("stdoutString")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let start = stdout
+                .find('{')
+                .ok_or("The TV returned no HDMI signal report")?;
+            serde_json::Deserializer::from_str(&stdout[start..])
+                .into_iter::<Value>()
+                .next()
+                .ok_or("The TV returned no HDMI signal report")?
+                .map_err(|error| error.to_string())?
+        }
     };
     Ok(parse_signals(&reply))
 }

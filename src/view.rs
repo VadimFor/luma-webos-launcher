@@ -1,7 +1,7 @@
 //! Screen geometry and styling mirror the web UI's 1920×1080 / 16px-rem layout.
 use crate::{
     i18n::Language,
-    model::{App, BACKGROUNDS, CATEGORIES, Input, InputMode},
+    model::{App, BACKGROUNDS, Input, InputMode},
     motion,
     renderer::{Color, Draw, TextStyle, WHITE},
     state::{
@@ -2311,44 +2311,7 @@ fn weather_type(assets: &Assets, size: f32, weight: u16, display: bool) -> TextS
 fn library(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
     let s = state.scroll;
-    // Category tabs: a smaller twin of the top navigation, as tall as the
-    // search field and on its line. "All" comes first and is the default.
-    let style = nav_label_style();
-    let mut tabs: Vec<(Target, String)> =
-        vec![(Target::Filter(0), language.t("allApps").to_owned())];
-    for (index, label) in CATEGORIES.into_iter().enumerate() {
-        tabs.push((
-            Target::Filter(index + 1),
-            language.category(label).to_owned(),
-        ));
-    }
-    if state.hidden_count() > 0 {
-        tabs.push((Target::Filter(5), language.t("hidden").to_owned()));
-    }
-    let bar_h = 56.;
-    let pad = 4.;
-    let widths: Vec<f32> = tabs
-        .iter()
-        .map(|(_, label)| assets.width(label, style) + 2. * 24.)
-        .collect();
-    let bar = Rect::new(
-        84.,
-        184. - s,
-        widths.iter().sum::<f32>() + pad * 2. + NAV_TAB_GAP * (tabs.len() - 1) as f32,
-        bar_h,
-    );
-    out.shadow(bar, bar_h / 2., 18., 4., 0.06);
-    out.glass(bar, bar_h / 2.);
-    let mut x = bar.x + pad;
-    for ((target, label), w) in tabs.iter().zip(widths) {
-        let rect = Rect::new(x, bar.y + pad, w, bar_h - 2. * pad);
-        let selected = matches!(target, Target::Filter(i) if *i == state.filter);
-        let focused = state.focus == *target;
-        let ink = sub_tab(out, state, rect, focused, selected);
-        out.text(label.as_str(), line_box(rect, style), style, ink, true);
-        out.control(target.clone(), rect, true);
-        x += w + NAV_TAB_GAP;
-    }
+    // Patched: the category tab bar is gone; the Apps grid always shows All.
     let search = Rect::new(1532., 184. - s, 304., 56.);
     let focused = matches!(state.focus, Target::Search | Target::ClearSearch);
     if focused {
