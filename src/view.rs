@@ -580,11 +580,8 @@ pub struct Navigation {
     pub items: Vec<Rect>,
 }
 pub fn navigation_for(assets: &Assets, language: Language, show_smart: bool) -> Navigation {
-    let keys = if show_smart {
-        vec!["home", "apps", "Smart Home", "settings"]
-    } else {
-        vec!["home", "apps", "settings"]
-    };
+    let _ = show_smart;
+    let keys = vec!["apps", "settings"];
     let widths: Vec<f32> = keys
         .iter()
         .map(|key| {
@@ -1109,11 +1106,7 @@ fn header(
     } else {
         Draw::RoundedGradient(pill, NAV_PILL / 2., c(0xfafafa, 1.), c(0xe5e5e5, 1.))
     });
-    let keys = if state.show_smart_tab() {
-        vec!["home", "apps", "Smart Home", "settings"]
-    } else {
-        vec!["home", "apps", "settings"]
-    };
+    let keys = vec!["apps", "settings"];
     for (index, key) in keys.into_iter().enumerate() {
         let rect = layout.items[index];
         out.text(

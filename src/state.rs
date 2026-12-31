@@ -655,7 +655,7 @@ impl State {
         let video_selected_count_cache =
             crate::video_catalog::selected_count(&preferences.video_excluded);
         Self {
-            page: Page::Home,
+            page: Page::Apps,
             focus: Target::Nav(0),
             inventory: Inventory::default(),
             preferences,
@@ -712,7 +712,7 @@ impl State {
             bounce: None,
             scroll_last: Instant::now(),
             focus_tweens: HashMap::new(),
-            rendered_page: Page::Home,
+            rendered_page: Page::Apps,
             rendered_section: 0,
             rendered_subpage: None,
             previous_page_layer: None,
@@ -1322,25 +1322,27 @@ impl State {
     }
 
     pub fn show_smart_tab(&self) -> bool {
-        self.preferences.smart_home.show_tab
-            && !self.preferences.smart_home.server_url.trim().is_empty()
+        // Patched: the navigation bar only shows Apps and Settings.
+        false
     }
 
     pub fn settings_nav_index(&self) -> usize {
-        if self.show_smart_tab() { 3 } else { 2 }
+        1
     }
 
     pub fn page_index(&self) -> usize {
         match self.page {
-            Page::Home => 0,
-            Page::Apps => 1,
-            Page::SmartHome => 2,
             Page::Settings => self.settings_nav_index(),
+            _ => 0,
         }
     }
 
     pub fn open_settings(&mut self) {
-        self.open(self.settings_nav_index());
+        self.open(2);
+    }
+
+    fn open_nav(&mut self, nav_index: usize) {
+        self.open(if nav_index == 0 { 1 } else { 2 });
     }
 
     pub fn page_entrance_duration(&self) -> f32 {
@@ -1667,7 +1669,10 @@ impl State {
         self.error = None;
         self.dirty = true;
         self.reconcile_focus();
-        if first_load && self.page == Page::Home && self.focus == Target::Nav(0) {
+        if first_load
+            && matches!(self.page, Page::Home | Page::Apps)
+            && self.focus == Target::Nav(self.page_index())
+        {
             self.focus = self.first_content();
         }
     }
@@ -2979,7 +2984,7 @@ impl State {
                         return vec![];
                     }
                     Direction::Up => {
-                        self.focus(Target::Nav(1), controls);
+                        self.focus(Target::Nav(0), controls);
                         return vec![];
                     }
                     _ => {}
@@ -3019,7 +3024,7 @@ impl State {
                     _ => None,
                 };
                 if let Some(next) = next {
-                    self.open(next);
+                    self.open_nav(next);
                     return vec![];
                 }
                 // The leftmost tab is a wall; only Down leaves the navigation.
@@ -4160,7 +4165,7 @@ impl State {
                 }
                 return vec![Effect::Save];
             }
-            Target::Nav(index) => self.open(index),
+            Target::Nav(index) => self.open_nav(index),
             Target::SmartConnect => {
                 if self.page != Page::Settings {
                     self.open_settings();
@@ -4990,7 +4995,7 @@ impl State {
                 }
                 SettingsLevel::Root => {
                     if matches!(self.focus, Target::Nav(_)) {
-                        self.open(0);
+                        self.open(1);
                     } else {
                         self.focus = Target::Nav(self.settings_nav_index());
                     }
@@ -5012,29 +5017,24 @@ impl State {
         }
         if self.page == Page::Apps && matches!(self.focus, Target::Search | Target::ClearSearch) {
             self.query.clear();
-            self.focus = Target::Nav(1);
+            self.focus = Target::Nav(0);
             self.scroll = 0.;
             return vec![];
         }
-        // Back from page content goes up to this page's own tab first; only
-        // Back on the navigation itself returns Home.
+        // Patched: there is no Home tab; Back on the navigation quits from Apps.
         if matches!(self.page, Page::Apps | Page::SmartHome)
             && !matches!(self.focus, Target::Nav(_))
         {
-            self.focus = Target::Nav(if self.page == Page::Apps { 1 } else { 2 });
+            self.focus = Target::Nav(self.page_index());
             self.scroll_goal = 0.;
             return vec![];
         }
-        if self.page == Page::Home && !matches!(self.focus, Target::Nav(_)) {
-            self.focus = Target::Nav(0);
-            self.scroll_goal = 0.;
-            return vec![];
-        }
-        if self.page != Page::Home {
-            self.open(0);
+        if self.page != Page::Apps {
+            self.open(1);
             vec![]
         } else {
-            vec![Effect::Quit]
+            // Patched: Back on the Apps tab is a no-op (there is no Home tab).
+            vec![]
         }
     }
 }

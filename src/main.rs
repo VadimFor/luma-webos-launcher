@@ -781,8 +781,8 @@ fn compose(
         let direction = if state.page_index()
             > match state.rendered_page {
                 state::Page::Home => 0,
-                state::Page::Apps => 1,
-                state::Page::SmartHome => 2,
+                state::Page::Apps => 0,
+                state::Page::SmartHome => 1,
                 state::Page::Settings => state.settings_nav_index(),
             } {
             1.
@@ -1330,8 +1330,8 @@ fn moonlight_tick(state: &mut State, preferences_path: &std::path::Path, platfor
                     state.preferences.moonlight.host_name
                 ));
                 let _ = storage::save(preferences_path, &state.preferences);
-                // Show Games as the first Home row, not a Settings detail page.
-                state.open(0);
+                // Patched: Home tab is hidden; land on Apps instead of the Home page.
+                state.open(1);
                 moonlight_service().send(moonlight::Command::Fetch(
                     state.preferences.moonlight.clone(),
                 ));
@@ -2760,7 +2760,7 @@ fn run() -> Result<(), String> {
                     state.set_inventory(inventory, warning);
                     if initial_focus
                         && state.focus == Target::Nav(0)
-                        && state.page == state::Page::Home
+                        && state.page == state::Page::Apps
                     {
                         state.focus = state.first_content();
                     }
